@@ -181,13 +181,14 @@ describe('evaluatePairing', () => {
     expect(isStudentEnrollmentComplete({ ...core, gender: 'unspecified' })).toBe(false)
   })
 
-  it('does not count host-only pupils as pupils to place', () => {
+  it('counts available host-only pupils as pupils to place', () => {
     const students = [
       { ...base, id: 'b', side: 'bercher', participation: 'host_only', name: 'Hôte Bercher', gender: 'female' },
       { ...base, id: 'r', side: 'brugg', name: 'Voyageur Brugg', gender: 'male' },
     ]
-    expect(scenarioStats({ pairings: [] }, students).unassigned).toBe(1)
-    expect(evaluatePairing(['b', 'r'], students).conflicts.join(' ')).toContain('ne participe pas au déplacement')
+    expect(scenarioStats({ pairings: [] }, students).unassigned).toBe(2)
+    const stats = scenarioStats({ pairings: [{ memberIds: ['b', 'r'], rotation: 'A' }] }, students)
+    expect(stats).toMatchObject({ assigned: 2, unassigned: 0, alertCount: 0 })
   })
 
   it('makes a requested group indispensable only when the pairing is placed in the other block', () => {

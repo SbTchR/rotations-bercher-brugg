@@ -237,6 +237,7 @@ function evaluate(memberIds, rotation, byId, getRelations, scenario) {
     brugg: hostingAvailability(brugg, bercher, scenario),
   }
   if (bercher.length && brugg.length) {
+    if (!hosting.bercher.required && !hosting.brugg.required) addEssential('fail', 'Le groupe doit inclure au moins un élève qui voyage.')
     for (const [side, { required, available, sufficient }] of Object.entries(hosting)) {
       if (sufficient) continue
       const location = side === 'bercher' ? 'Bercher' : 'Brugg'
@@ -247,7 +248,6 @@ function evaluate(memberIds, rotation, byId, getRelations, scenario) {
   }
 
   for (const student of members) {
-    if (student.participation === 'host_only') addEssential('fail', `${fullName(student)} ne participe pas au déplacement.`)
     if (!isMaintainedInScenario(student, scenario)) addEssential('fail', `${fullName(student)} a été retiré de l’échange dans ce scénario.`)
     if (student.status === 'review') addOptional('review', `Fiche de ${fullName(student)} à vérifier.`)
   }
@@ -393,7 +393,7 @@ export function evaluatePairing(memberIds, students, rotation = '', scenario) {
 export function scenarioStats(scenario, students, evaluate = createPairingEvaluator(students, scenario)) {
   const studentsById = new Map(students.map((student) => [student.id, student]))
   const assigned = new Set(scenario.pairings.flatMap((pairing) => pairing.memberIds).filter((id) => studentsById.has(id) && isMaintainedInScenario(studentsById.get(id), scenario)))
-  const eligible = students.filter((student) => student.participation !== 'host_only' && isMaintainedInScenario(student, scenario))
+  const eligible = students.filter((student) => isMaintainedInScenario(student, scenario))
   const alertCount = scenario.pairings.filter((pairing) => evaluate(pairing.memberIds, pairing.rotation).conditions.indispensable.some((condition) => condition.state !== 'pass')).length
   const groupA = scenario.pairings.filter((pairing) => pairing.rotation === 'A').length
   const groupB = scenario.pairings.filter((pairing) => pairing.rotation === 'B').length

@@ -44,6 +44,21 @@ describe('calculateClassBalances', () => {
     expect(brugg.second.outgoing.map((student) => student.name)).toEqual(['Nora Keller'])
   })
 
+  it.each([['A', 'second'], ['B', 'first']])('compte le seul trajet vers la classe d’accueil du groupe %s', (rotation, half) => {
+    const students = [
+      { ...student('b1', 'bercher', 'VP', '11VP1'), participation: 'host_only' },
+      student('r1', 'brugg', 'Bezirksschule', 'B1'),
+    ]
+    const scenario = { pairings: [{ memberIds: ['b1', 'r1'], rotation }] }
+    const { balances } = calculateClassBalances(scenario, students)
+    const otherHalf = half === 'first' ? 'second' : 'first'
+    const [bercher, brugg] = balances
+    expect(bercher[half]).toEqual({ outgoing: 0, incoming: 1, net: 1 })
+    expect(brugg[half]).toEqual({ outgoing: 1, incoming: 0, net: -1 })
+    expect(bercher[otherHalf]).toEqual({ outgoing: 0, incoming: 0, net: 0 })
+    expect(brugg[otherHalf]).toEqual({ outgoing: 0, incoming: 0, net: 0 })
+  })
+
   it('affecte la visite à la filière de l’élève qui accueille dans un trio', () => {
     const students = [
       { ...student('b1', 'bercher', 'VG', '11VG1'), participation: 'travel_no_host' },

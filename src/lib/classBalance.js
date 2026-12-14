@@ -44,15 +44,17 @@ export function calculateClassBalances(scenario, students) {
 
     const bercherTravelHalf = pairing.rotation === 'A' ? 'first' : 'second'
     const bruggTravelHalf = pairing.rotation === 'A' ? 'second' : 'first'
+    const bercherTravelers = bercher.filter((student) => student.participation !== 'host_only')
+    const bruggTravelers = brugg.filter((student) => student.participation !== 'host_only')
 
-    for (const [studentsFromSchool, half] of [[bercher, bercherTravelHalf], [brugg, bruggTravelHalf]]) {
-      for (const student of studentsFromSchool) {
+    for (const [travelers, half] of [[bercherTravelers, bercherTravelHalf], [bruggTravelers, bruggTravelHalf]]) {
+      for (const student of travelers) {
         const row = ensureStudentClass(student)
-        if (row && student.participation !== 'host_only') row[half].outgoing += 1
+        if (row) row[half].outgoing += 1
       }
     }
-    if (bruggHost) bruggHost[bercherTravelHalf].incoming += bercher.length
-    if (bercherHost) bercherHost[bruggTravelHalf].incoming += brugg.length
+    if (bruggHost) bruggHost[bercherTravelHalf].incoming += bercherTravelers.length
+    if (bercherHost) bercherHost[bruggTravelHalf].incoming += bruggTravelers.length
   }
 
   const balances = [...rows.values()].map((row) => ({

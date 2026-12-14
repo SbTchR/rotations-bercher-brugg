@@ -81,10 +81,10 @@ function Cue({ icon: Icon, label, tone = 'neutral', children }) {
 function HostingCue({ student }) {
   const places = hostCapacity(student)
   const hostOnly = student.participation === 'host_only'
-  if (!places) return <Cue icon={House} tone="unavailable" label="Accueil impossible"><span aria-hidden="true">0</span></Cue>
+  const capacityLabel = places ? `${places} place${places > 1 ? 's' : ''} d’accueil` : 'Accueil impossible'
   return (
-    <Cue icon={places > 1 ? HousePlus : House} tone={hostOnly ? 'info' : 'available'} label={`${hostOnly ? 'Accueil sans voyage · ' : ''}${places} place${places > 1 ? 's' : ''} d’accueil`}>
-      <span aria-hidden="true">{places}</span>
+    <Cue icon={places > 1 ? HousePlus : House} tone={places ? hostOnly ? 'info' : 'available' : 'unavailable'} label={hostOnly ? `Accueil uniquement, sans déplacement · ${capacityLabel}` : capacityLabel}>
+      <span aria-hidden="true">{hostOnly ? `Accueil seul · ${places}` : places}</span>
     </Cue>
   )
 }
@@ -136,7 +136,7 @@ function StudentRail({ title, side, students, scenario, assigned, selectedIds, i
     const matchText = `${fullName(student)} ${student.className}`.toLowerCase().includes(query.toLowerCase())
     const declined = !isMaintainedInScenario(student, scenario)
     const capacity = hostCapacity(student)
-    const matchFilter = filter === 'all' || (filter === 'unassigned' ? !assigned.has(student.id) && !declined && student.participation !== 'host_only' : student.status === 'review' || student.otherInfo || student.notes || declined || !capacity)
+    const matchFilter = filter === 'all' || (filter === 'unassigned' ? !assigned.has(student.id) && !declined : student.status === 'review' || student.otherInfo || student.notes || declined || !capacity)
     const matchSchool = school === 'all' || student.school === school
     const matchHosting = hosting === 'all' || (hosting === '0' ? capacity === 0 : capacity >= Number(hosting))
     return matchText && matchFilter && matchSchool && matchHosting
@@ -291,15 +291,16 @@ function StudentInspector({ student, students, scenario, result, onClose, onDeci
     : null
   const places = hostCapacity(student)
   const canTravel = student.participation !== 'host_only'
-  const participationLabel = !canTravel ? 'Accueille uniquement — ne voyage pas'
+  const participationLabel = !canTravel ? 'Accueille sans voyager'
     : places ? 'Participe et peut accueillir' : 'Participe sans pouvoir accueillir'
-  const participationStatus = result
-    ? canTravel && Object.values(result.hosting).every(({ sufficient }) => sufficient) ? 'pass' : 'fail'
-    : null
+  const hostingSufficient = result && (canTravel
+    ? Object.values(result.hosting).every(({ sufficient }) => sufficient)
+    : places > 0 && result.hosting[student.side]?.sufficient)
+  const participationStatus = result ? (hostingSufficient ? 'pass' : 'fail') : null
   const participation = [
     participationLabel,
     places === 1 ? '1 place' : places > 1 ? `${places} places` : null,
-    canTravel && participationStatus === 'fail' ? 'Accueil du groupe insuffisant' : null,
+    participationStatus === 'fail' ? 'Accueil du groupe insuffisant' : null,
   ].filter(Boolean).join(' · ')
   const decision = getScenarioDecision(student, scenario)
   const decisionStatus = result ? { maintained: 'pass', declined: 'fail' }[decision] : null
@@ -407,7 +408,7 @@ function GroupInspector({ pairing, students, evaluate, scenarioId, onClose, onRe
       <p className="group-inspector-members">{members.map(fullName).join(' · ') || 'Élèves introuvables'}</p>
       <GroupConditionSummary group={pairing} result={result} />
       <DiscussionButton count={getMatchingComments(pairing).length} onClick={() => onDiscuss(pairing.id)} />
-      <label className="rotation-control">Bloc du groupe<select value={pairing.rotation || ''} onChange={(event) => onRotate(pairing.id, event.target.value)}><option value="">À décider</option><option value="A">Bloc A</option><option value="B">Bloc B</option></select></label>
+      <label className="rotation-control">Rotation<select value={pairing.rotation || ''} onChange={(event) => onRotate(pairing.id, event.target.value)}><option value="">À décider</option><option value="A">Groupe A</option><option value="B">Groupe B</option></select></label>
       <InspectorDisclosure label="Classes d’accueil et note de travail">
         <div className="host-class-grid">
           {hostControl('Classe d’accueil à Bercher', 'bercherHostClass', bercherClasses)}
@@ -433,10 +434,19 @@ function Inspector({ student, pairing, students, scenario, evaluate, onClose, on
   return null
 }
 
-function RotationBlock({ rotation, pairings, students, evaluate, selectedPairingId, onSelect, onInspectStudent, onRemove, onDiscuss, onDiscussStudent, description, onDrop, onDragStart, onDragEnd, onDragHover, dropTarget }) {
+function RotationBlock({ rotation, pairings, students, evaluate, selectedPairingId, onSelect, onInspectStudent, onRemove, onDiscuss, onDiscussStudent, onDrop, onDragStart, onDragEnd, onDragHover, dropTarget }) {
+  const [firstLocation, secondLocation] = rotation === 'A' ? ['Brugg', 'Bercher'] : ['Bercher', 'Brugg']
+  const titleId = `rotation-${rotation}-title`
   return (
-    <section className={`rotation-block rotation-${rotation.toLowerCase()} ${dropTarget ? 'drop-target' : ''}`} onDragOver={(event) => { event.preventDefault(); onDragHover(rotation) }} onDrop={(event) => onDrop(event, rotation)}>
-      <header><div><span>Bloc {rotation}</span><small>{description}</small></div><strong>{pairings.length} groupe{pairings.length > 1 ? 's' : ''}</strong></header>
+    <section className={`rotation-block rotation-${rotation.toLowerCase()} ${dropTarget ? 'drop-target' : ''}`} aria-labelledby={titleId} onDragOver={(event) => { event.preventDefault(); onDragHover(rotation) }} onDrop={(event) => onDrop(event, rotation)}>
+      <header className="rotation-header">
+        <h3 id={titleId}>Groupe {rotation}</h3>
+        <strong>{pairings.length} groupe{pairings.length > 1 ? 's' : ''}</strong>
+        <ul className="rotation-schedule">
+          <li><b>À {firstLocation}</b> du samedi au mercredi</li>
+          <li><b>À {secondLocation}</b> du mercredi au dimanche</li>
+        </ul>
+      </header>
       <div className="pairing-stack">{pairings.map((pairing) => <PairingCard key={pairing.id} pairing={pairing} students={students} evaluate={evaluate} selected={pairing.id === selectedPairingId} onSelect={onSelect} onInspectStudent={onInspectStudent} onRemove={onRemove} onDiscuss={onDiscuss} onDiscussStudent={onDiscussStudent} onDragStart={onDragStart} onDragEnd={onDragEnd} />)}{!pairings.length && <p className="empty-block">Déposez un groupe ici.</p>}</div>
     </section>
   )
@@ -501,7 +511,7 @@ export default function MatchingView() {
   const selectStudent = (student) => {
     setSelectedStudentId(student.id)
     setSelectedPairingId(null)
-    if (assigned.has(student.id) || student.participation === 'host_only' || !isMaintainedInScenario(student, scenario)) return
+    if (assigned.has(student.id) || !isMaintainedInScenario(student, scenario)) return
     setSelectedIds((current) => {
       const next = new Set(current)
       if (next.has(student.id)) next.delete(student.id)
@@ -524,8 +534,8 @@ export default function MatchingView() {
     if (!canAppendPairings(scenario, [{ memberIds: members }], workspace.students)) return
     const selectedStudents = members.map((id) => workspace.students.find((student) => student.id === id)).filter(Boolean)
     const pairingId = actions.addPairing(scenario.id, members, newGroupRotation, {
-      bercherHostClass: selectedStudents.find((student) => student.side === 'bercher')?.className || '',
-      bruggHostClass: selectedStudents.find((student) => student.side === 'brugg')?.className || '',
+      bercherHostClass: selectedStudents.find((student) => student.side === 'bercher' && hostCapacity(student))?.className || '',
+      bruggHostClass: selectedStudents.find((student) => student.side === 'brugg' && hostCapacity(student))?.className || '',
     })
     setSelectedIds(new Set())
     selectPairing(pairingId)
@@ -595,13 +605,13 @@ export default function MatchingView() {
       <div className="matching-workspace">
         <StudentRail title="Bercher" side="bercher" students={workspace.students.filter((student) => student.side === 'bercher')} scenario={scenario} assigned={assigned} selectedIds={selectedIds} inspectedId={selectedStudentId} onSelect={selectStudent} />
         <section className="pairing-canvas">
-          <header><h2>Blocs d’échange</h2></header>
+          <header><h2>Rotations de l’échange</h2></header>
           <div className="rotation-block-grid">
-            <RotationBlock rotation="A" pairings={blockA} students={workspace.students} evaluate={evaluate} selectedPairingId={selectedPairingId} onSelect={selectPairing} onInspectStudent={inspectPairMember} onRemove={removeGroup} onDiscuss={discussPairing} onDiscussStudent={discussStudent} description="Bercher voyage d’abord" onDrop={movePairing} onDragStart={beginDrag} onDragEnd={() => { setDraggedPairingId(null); setDropTarget(null) }} onDragHover={setDropTarget} dropTarget={dropTarget === 'A'} />
-            <RotationBlock rotation="B" pairings={blockB} students={workspace.students} evaluate={evaluate} selectedPairingId={selectedPairingId} onSelect={selectPairing} onInspectStudent={inspectPairMember} onRemove={removeGroup} onDiscuss={discussPairing} onDiscussStudent={discussStudent} description="Brugg voyage d’abord" onDrop={movePairing} onDragStart={beginDrag} onDragEnd={() => { setDraggedPairingId(null); setDropTarget(null) }} onDragHover={setDropTarget} dropTarget={dropTarget === 'B'} />
+            <RotationBlock rotation="A" pairings={blockA} students={workspace.students} evaluate={evaluate} selectedPairingId={selectedPairingId} onSelect={selectPairing} onInspectStudent={inspectPairMember} onRemove={removeGroup} onDiscuss={discussPairing} onDiscussStudent={discussStudent} onDrop={movePairing} onDragStart={beginDrag} onDragEnd={() => { setDraggedPairingId(null); setDropTarget(null) }} onDragHover={setDropTarget} dropTarget={dropTarget === 'A'} />
+            <RotationBlock rotation="B" pairings={blockB} students={workspace.students} evaluate={evaluate} selectedPairingId={selectedPairingId} onSelect={selectPairing} onInspectStudent={inspectPairMember} onRemove={removeGroup} onDiscuss={discussPairing} onDiscussStudent={discussStudent} onDrop={movePairing} onDragStart={beginDrag} onDragEnd={() => { setDraggedPairingId(null); setDropTarget(null) }} onDragHover={setDropTarget} dropTarget={dropTarget === 'B'} />
             {!!undecided.length && <section className="rotation-block rotation-undecided"><header><div><span>À décider</span><small>Bloc encore non attribué</small></div><strong>{undecided.length} groupe{undecided.length > 1 ? 's' : ''}</strong></header><div className="pairing-stack">{undecided.map((pairing) => <PairingCard key={pairing.id} pairing={pairing} students={workspace.students} evaluate={evaluate} selected={pairing.id === selectedPairingId} onSelect={selectPairing} onInspectStudent={inspectPairMember} onRemove={removeGroup} onDiscuss={discussPairing} onDiscussStudent={discussStudent} onDragStart={beginDrag} onDragEnd={() => { setDraggedPairingId(null); setDropTarget(null) }} />)}</div></section>}
           </div>
-          <div className={`drop-zone ${canCreate ? 'ready' : ''}`}><UserPlus /><strong>{canCreate ? `Créer un groupe avec ${selectedIds.size} élèves` : 'Sélectionnez les élèves des deux écoles'}</strong><div className="new-group-controls"><span>Placer dans</span><button type="button" className={newGroupRotation === 'A' ? 'active' : ''} onClick={() => setNewGroupRotation('A')}>Bloc A</button><button type="button" className={newGroupRotation === 'B' ? 'active' : ''} onClick={() => setNewGroupRotation('B')}>Bloc B</button><button className="primary-button compact" disabled={!canCreate} onClick={createGroup}>Créer</button></div></div>
+          <div className={`drop-zone ${canCreate ? 'ready' : ''}`}><UserPlus /><strong>{canCreate ? `Créer un groupe avec ${selectedIds.size} élèves` : 'Sélectionnez les élèves des deux écoles'}</strong><div className="new-group-controls"><span>Placer dans</span>{['A', 'B'].map((rotation) => <button key={rotation} type="button" aria-pressed={newGroupRotation === rotation} className={newGroupRotation === rotation ? 'active' : ''} onClick={() => setNewGroupRotation(rotation)}>Groupe {rotation}</button>)}<button className="primary-button compact" disabled={!canCreate} onClick={createGroup}>Créer</button></div></div>
         </section>
         <StudentRail title="Brugg" side="brugg" students={workspace.students.filter((student) => student.side === 'brugg')} scenario={scenario} assigned={assigned} selectedIds={selectedIds} inspectedId={selectedStudentId} onSelect={selectStudent} />
         <Inspector student={selectedStudent} pairing={selectedPairing} students={workspace.students} scenario={scenario} evaluate={evaluate} onClose={() => { setSelectedStudentId(null); setSelectedPairingId(null) }} onDecisionChange={changeStudentDecision} onEditStudent={setEditingStudentId} onDiscussStudent={discussStudent} onDiscussPairing={discussPairing} onRemove={removeGroup} onRotate={rotatePairing} />

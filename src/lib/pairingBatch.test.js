@@ -28,4 +28,14 @@ describe('validation du lot de groupes', () => {
     expect(canAppendPairings(scenario, [pairing('b1', 'b2', 'r1')], students, true)).toBe(true)
     expect(canAppendPairings(scenario, [pairing('b1', 'b2', 'r2')], students, true)).toBe(false)
   })
+
+  it.each(['A', 'B'])('confirme en %s un binôme qui effectue un seul trajet', (rotation) => {
+    const host = pupil('h', 'bercher', { participation: 'host_only' })
+    const traveller = pupil('r', 'brugg', { participation: 'travel_no_host' })
+    const group = { memberIds: ['h', 'r'], rotation }
+
+    expect(canAppendPairings(scenario, [group], [host, traveller], true)).toBe(true)
+    expect(canAppendPairings(scenario, [group], [host, { ...traveller, participation: 'host_only' }], true)).toBe(false)
+    expect(canAppendPairings({ ...scenario, exchangeDecisions: { h: 'declined' } }, [group], [host, traveller])).toBe(false)
+  })
 })
