@@ -242,15 +242,7 @@ const conditionLabelForExport = (condition) => ({
 
 const genderLabelForExport = (genderValue) => ({ female: 'Fille', male: 'Garçon' }[genderValue] || 'Non renseigné')
 const safeFilename = (value) => clean(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scenario'
-const participantDetails = (student) => [
-  `${fullName(student)} · ${student.className || 'Classe non renseignée'}`,
-  '',
-  student.address || '—',
-  student.domicile || '—',
-  `Tél. élève : ${student.studentPhone || '—'}`,
-  `Tél. parents : ${student.parentPhone || '—'}`,
-].join('\n')
-const namesForExport = (students, withClass = true) => students.length ? students.map((student) => withClass ? `${fullName(student)} (${student.className || '—'})` : fullName(student)).join('\n') : '—'
+const namesForExport = (students) => students.length ? students.map(fullName).join('\n') : '—'
 
 const titleStyle = { font: { bold: true, color: { rgb: 'FFFFFF' }, sz: 14 }, fill: { fgColor: { rgb: '117A8B' } }, alignment: { horizontal: 'center', vertical: 'center' } }
 const sectionStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1E91A0' } }, alignment: { horizontal: 'center', vertical: 'center' } }
@@ -269,68 +261,120 @@ const applyStyle = (sheet, range, style) => {
   }
 }
 
-const pairingMembers = (pairing, byId, side) => pairing.memberIds.map((id) => byId.get(id)).filter((student) => student?.side === side)
+const scenarioColumns = [
+  ['Appairage', 13],
+  ['Nom et prénom', 29],
+  ['École', 13],
+  ['Filière', 12],
+  ['Classe', 12],
+  ['Genre', 16],
+  ['Souhaite voyager', 20],
+  ['Peut accueillir', 18],
+  ['Places d’accueil', 19],
+  ['Autre sexe accepté', 23],
+  ['Groupe imposé', 18],
+  ['Condition de partenaire', 30],
+  ['Personne demandée', 28],
+  ['Correspondants habituels', 34],
+  ['Décision dans le scénario', 28],
+  ['Adresse', 30],
+  ['Domicile', 24],
+  ['Téléphone élève', 22],
+  ['Téléphone parents', 22],
+  ['Autres infos utiles', 46],
+  ['Classe d’accueil', 18],
+  ['Validé', 12],
+  ['Note d’appairage', 40],
+]
 
-export function buildScenarioWorkbook(workspace, scenario) {
-  const byId = new Map(workspace.students.map((student) => [student.id, student]))
-  const workbook = XLSX.utils.book_new()
-  const groupsA = scenario.pairings.filter((pairing) => pairing.rotation === 'A')
-  const groupsB = scenario.pairings.filter((pairing) => pairing.rotation === 'B')
-  const groupRows = [[`Scénario : ${scenario.name}`, '', '', '', '', '', ''], ['Groupes A', '', '', '', 'Groupes B', '', ''], ['Groupe', 'Élève(s) de Bercher', 'Élève(s) de Brugg', '', 'Groupe', 'Élève(s) de Bercher', 'Élève(s) de Brugg']]
-  const groupCount = Math.max(groupsA.length, groupsB.length, 1)
-  for (let index = 0; index < groupCount; index += 1) {
-    const addGroup = (pairing, block, number) => {
-      if (!pairing) return ['', '', '']
-      const bercher = pairingMembers(pairing, byId, 'bercher')
-      const brugg = pairingMembers(pairing, byId, 'brugg')
-      return [
-        `${block}${number}`,
-        bercher.map(participantDetails).join('\n\n'),
-        brugg.map(participantDetails).join('\n\n'),
-      ]
-    }
-    groupRows.push([...addGroup(groupsA[index], 'A', index + 1), '', ...addGroup(groupsB[index], 'B', index + 1)])
-  }
-  const groupsSheet = XLSX.utils.aoa_to_sheet(groupRows)
-  groupsSheet['!merges'] = [XLSX.utils.decode_range('A1:G1'), XLSX.utils.decode_range('A2:C2'), XLSX.utils.decode_range('E2:G2')]
-  groupsSheet['!cols'] = [{ wch: 10 }, { wch: 42 }, { wch: 42 }, { wch: 3 }, { wch: 10 }, { wch: 42 }, { wch: 42 }]
-  groupsSheet['!rows'] = [{ hpt: 26 }, { hpt: 22 }, { hpt: 31 }, ...Array.from({ length: groupCount }, () => ({ hpt: 130 }))]
-  applyStyle(groupsSheet, 'A1:G1', titleStyle)
-  applyStyle(groupsSheet, 'A2:C2', sectionStyle)
-  applyStyle(groupsSheet, 'E2:G2', secondarySectionStyle)
-  applyStyle(groupsSheet, 'A3:C3', headerStyle)
-  applyStyle(groupsSheet, 'E3:G3', headerStyle)
-  applyStyle(groupsSheet, `A4:G${groupCount + 3}`, cellStyle)
-  XLSX.utils.book_append_sheet(workbook, groupsSheet, 'Groupes A-B')
+const rotationSheets = [
+  { rotation: 'A', title: 'Groupe A', schedule: 'Brugg du samedi au mercredi · Bercher du mercredi au dimanche', prefix: 'A', color: '#087681' },
+  { rotation: 'B', title: 'Groupe B', schedule: 'Bercher du samedi au mercredi · Brugg du mercredi au dimanche', prefix: 'B', color: '#973D0C' },
+  { title: 'À décider', schedule: 'Groupe A ou B à attribuer', prefix: 'D', color: '#475B74' },
+]
 
-  const orderedPairings = [...scenario.pairings].sort((left, right) => (left.rotation || 'Z').localeCompare(right.rotation || 'Z'))
-  const detailedRows = [[`Détail des élèves — ${scenario.name}`, '', '', '', '', '', '', '', '', '', '', '', '', ''], ['Bloc', 'Groupe', 'École', 'Nom et prénom', 'Classe', 'Genre', 'Téléphone élève', 'Téléphone parents', 'Adresse', 'Domicile', 'Autres membres du groupe', 'Classe d’accueil', 'Validé', 'Note']]
-  const blockCounters = { A: 0, B: 0, '': 0 }
-  for (const pairing of orderedPairings) {
-    const block = pairing.rotation || ''
-    blockCounters[block] += 1
-    const members = pairing.memberIds.map((id) => byId.get(id)).filter(Boolean)
-    for (const member of members) {
-      const others = members.filter((student) => student.id !== member.id)
-      const hostClass = member.side === 'bercher' ? pairing.bercherHostClass || members.find((student) => student.side === 'bercher')?.className || '' : pairing.bruggHostClass || members.find((student) => student.side === 'brugg')?.className || ''
-      detailedRows.push([block || 'À décider', `${block || '—'}${blockCounters[block]}`, member.side === 'bercher' ? 'Bercher' : 'Brugg', fullName(member), member.className || '', genderLabelForExport(member.gender), member.studentPhone || '', member.parentPhone || '', member.address || '', member.domicile || '', namesForExport(others), hostClass, pairing.locked ? 'OUI' : 'NON', pairing.notes || ''])
-    }
-  }
-  const detailsSheet = XLSX.utils.aoa_to_sheet(detailedRows)
-  detailsSheet['!merges'] = [XLSX.utils.decode_range('A1:N1')]
-  detailsSheet['!cols'] = [{ wch: 12 }, { wch: 11 }, { wch: 12 }, { wch: 26 }, { wch: 14 }, { wch: 12 }, { wch: 18 }, { wch: 19 }, { wch: 26 }, { wch: 18 }, { wch: 30 }, { wch: 18 }, { wch: 11 }, { wch: 30 }]
-  detailsSheet['!rows'] = [{ hpt: 26 }, { hpt: 32 }, ...Array.from({ length: Math.max(detailedRows.length - 2, 1) }, () => ({ hpt: 38 }))]
-  detailsSheet['!autofilter'] = { ref: `A2:N${Math.max(detailedRows.length, 2)}` }
-  applyStyle(detailsSheet, 'A1:N1', titleStyle)
-  applyStyle(detailsSheet, 'A2:N2', headerStyle)
-  applyStyle(detailsSheet, `A3:N${Math.max(detailedRows.length, 3)}`, cellStyle)
-  XLSX.utils.book_append_sheet(workbook, detailsSheet, 'Détail des élèves')
-  return workbook
+const yesNo = (value) => value === true ? 'Oui' : value === false ? 'Non' : ''
+const decisionLabel = { maintained: 'Maintenu', declined: 'Refusé', pending: 'À décider' }
+
+function scenarioMemberRow(code, member, pairing, members, scenario) {
+  if (!member) return [code, 'Fiche élève introuvable']
+  const capacity = hostCapacity(member)
+  const bercher = member.side === 'bercher'
+  const hostClass = (bercher ? pairing.bercherHostClass : pairing.bruggHostClass)
+    || members.find((student) => student?.side === member.side)?.className || ''
+  return [
+    code, fullName(member), bercher ? 'Bercher' : 'Brugg', schoolLabelForExport(member.school),
+    member.className, genderLabelForExport(member.gender),
+    yesNo(member.participation !== 'host_only'), yesNo(capacity > 0), capacity,
+    yesNo(member.acceptsOtherGender), member.requiredRotation, conditionLabelForExport(member.conditionType),
+    member.namedPartner, member.regularCorrespondents, decisionLabel[getScenarioDecision(member, scenario)],
+    member.address, member.domicile, clean(member.studentPhone), clean(member.parentPhone),
+    member.otherInfo || [member.animals && `Animaux : ${member.animals}`, member.groupPreference && `Souhait de regroupement : ${member.groupPreference}`, member.notes].filter(Boolean).join('\n'),
+    hostClass, yesNo(Boolean(pairing.locked)), pairing.notes,
+  ]
 }
 
-export function exportScenarioXlsx(workspace, scenario) {
-  const workbook = buildScenarioWorkbook(workspace, scenario)
-  XLSX.writeFile(workbook, `${safeFilename(scenario.name)}.xlsx`)
+export async function buildScenarioWorkbook(workspace, scenario) {
+  const { default: writeExcelFile } = await import('write-excel-file/universal-single-thread')
+  const byId = new Map(workspace.students.map((student) => [student.id, student]))
+  const sheets = []
+
+  for (const { rotation, title, schedule, prefix, color } of rotationSheets) {
+    const pairings = scenario.pairings.filter((pairing) => rotation
+      ? pairing.rotation === rotation : !['A', 'B'].includes(pairing.rotation))
+    if (!rotation && !pairings.length) continue
+
+    const data = [
+      [{ value: title, columnSpan: 2, textColor: color, fontWeight: 'bold', fontSize: 14, height: 25 },
+        null, { value: scenario.name, columnSpan: 6, textColor: color, fontWeight: 'bold' }],
+      [null, null, { value: schedule, columnSpan: 6, textColor: '#475B74', height: 20 }],
+      scenarioColumns.map(([value]) => ({
+        value, fontWeight: 'bold', textColor: '#FFFFFF', backgroundColor: color, alignVertical: 'center', wrap: true, height: 29,
+      })),
+    ]
+
+    for (const [index, pairing] of pairings.entries()) {
+      const code = prefix + (index + 1)
+      const members = pairing.memberIds.map((id) => byId.get(id))
+      const ordered = [
+        ...members.filter((member) => member?.side === 'bercher'),
+        ...members.filter((member) => member?.side === 'brugg'),
+        ...members.filter((member) => !['bercher', 'brugg'].includes(member?.side)),
+      ]
+      for (const [memberIndex, member] of ordered.entries()) {
+        const values = scenarioMemberRow(code, member, pairing, members, scenario)
+        const lineCount = Math.max(...values.map((value, column) =>
+          String(value ?? '').split(/\r?\n/).reduce((total, line) =>
+            total + Math.max(1, Math.ceil(line.length / (scenarioColumns[column][1] - 4))), 0)))
+        const height = Math.min(408, 8 + 15 * lineCount)
+        data.push(scenarioColumns.map((_, column) => ({
+          value: values[column] ?? '',
+          fontWeight: column < 2 ? 'bold' : undefined,
+          backgroundColor: index % 2 === 0 ? '#F0F4F7' : undefined,
+          topBorderColor: memberIndex === 0 && index > 0 ? '#D0DCE4' : undefined,
+          wrap: true,
+          alignVertical: 'center',
+          height,
+        })))
+      }
+    }
+
+    sheets.push({
+      sheet: title,
+      data,
+      columns: scenarioColumns.map(([, width]) => ({ width })),
+      stickyColumnsCount: 2,
+      stickyRowsCount: 3,
+      showGridLines: false,
+      autoFilter: { from: { row: 3, column: 1 }, to: { row: data.length, column: scenarioColumns.length } },
+    })
+  }
+  return writeExcelFile(sheets, { fontFamily: 'Calibri', fontSize: 11 }).toArrayBuffer()
+}
+
+export async function exportScenarioXlsx(workspace, scenario) {
+  const bytes = await buildScenarioWorkbook(workspace, scenario)
+  download(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safeFilename(scenario.name)}.xlsx`)
 }
 
 export function buildClassBalanceWorkbook(workspace, scenario) {
@@ -340,11 +384,11 @@ export function buildClassBalanceWorkbook(workspace, scenario) {
     rows.push([
       schoolLabelForExport(row.school),
       row.className,
-      namesForExport(row.first.outgoing, false),
-      namesForExport(row.first.incoming, false),
+      namesForExport(row.first.outgoing),
+      namesForExport(row.first.incoming),
       row.first.net > 0 ? `+${row.first.net} élève${row.first.net > 1 ? 's' : ''}` : row.first.net < 0 ? `${row.first.net} élève${row.first.net < -1 ? 's' : ''}` : '0 élève',
-      namesForExport(row.second.outgoing, false),
-      namesForExport(row.second.incoming, false),
+      namesForExport(row.second.outgoing),
+      namesForExport(row.second.incoming),
       row.second.net > 0 ? `+${row.second.net} élève${row.second.net > 1 ? 's' : ''}` : row.second.net < 0 ? `${row.second.net} élève${row.second.net < -1 ? 's' : ''}` : '0 élève',
     ])
   }

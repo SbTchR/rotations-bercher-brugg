@@ -62,20 +62,44 @@ describe('modern Excel import', () => {
     expect(json.students.map(({ id }) => id)).toEqual(['b1', 'r1', 'r2'])
   })
 
-  it('construit un export de scénario avec les blocs A/B et le détail des élèves', () => {
+  it('écrit des feuilles filtrables avec une ligne par élève et conserve les groupes à décider', async () => {
     const workspace = createBlankWorkspace()
     workspace.students = [
-      { id: 'b1', side: 'bercher', name: 'Léa Martin', school: 'VP', className: '11VP1', gender: 'female', studentPhone: '079 111 11 11', parentPhone: '079 222 22 22', address: 'Rue du Lac 1', domicile: 'Bercher' },
-      { id: 'r1', side: 'brugg', name: 'Nora Keller', school: 'Bezirksschule', className: 'B1', gender: 'female', studentPhone: '076 333 33 33', parentPhone: '076 444 44 44', address: 'Hauptstrasse 2', domicile: 'Brugg' },
+      { id: 'b1', side: 'bercher', name: 'Léa Martin', school: 'VP', className: '11VP1', gender: 'female', participation: 'host_only', hostCapacity: 2, acceptsOtherGender: false, requiredRotation: 'A', studentPhone: '079 111 11 11', parentPhone: '+41 79 222 22 22', address: 'Rue du Lac 1', domicile: 'Bercher', otherInfo: 'Chien à la maison' },
+      { id: 'r1', side: 'brugg', name: 'Nora Keller', school: 'Bezirksschule', className: 'B1', gender: 'female', participation: 'travel_no_host', conditionType: 'named_only', namedPartner: 'Léa Martin' },
+      { id: 'r2', side: 'brugg', name: 'Zoé Weber', school: 'Bezirksschule', className: 'B2', gender: 'female' },
     ]
-    const scenario = { id: 's1', name: 'Essai A-B', pairings: [{ id: 'p1', memberIds: ['b1', 'r1'], rotation: 'A', locked: true, notes: '' }] }
-    const workbook = buildScenarioWorkbook(workspace, scenario)
-    expect(workbook.SheetNames).toEqual(['Groupes A-B', 'Détail des élèves'])
-    expect(workbook.Sheets['Groupes A-B'].A2.v).toBe('Groupes A')
-    expect(workbook.Sheets['Groupes A-B'].B4.v).toBe('Léa Martin · 11VP1\n\nRue du Lac 1\nBercher\nTél. élève : 079 111 11 11\nTél. parents : 079 222 22 22')
-    expect(workbook.Sheets['Groupes A-B'].D3.v).toBe('')
-    expect(Object.values(workbook.Sheets['Groupes A-B']).some((cell) => cell?.v === 'Validation / informations')).toBe(false)
-    expect(workbook.Sheets['Détail des élèves'].G3.v).toBe('079 111 11 11')
+    const scenario = { name: 'Essai A-B', exchangeDecisions: { b1: 'maintained' }, pairings: [
+      { memberIds: ['r1', 'b1', 'r2'], rotation: 'A', locked: true, bruggHostClass: 'B2', notes: 'Arrivée à confirmer' },
+      { memberIds: ['absent'], rotation: '' },
+    ] }
+    const before = structuredClone({ workspace, scenario })
+    const bytes = await buildScenarioWorkbook(workspace, scenario)
+    const read = XLSX.read(bytes, { type: 'array', bookFiles: true })
+    expect(read.SheetNames).toEqual(['Groupe A', 'Groupe B', 'À décider'])
+    const sheet = read.Sheets['Groupe A']
+    const rows = XLSX.utils.sheet_to_json(sheet, { range: 2 })
+    expect(rows.map((row) => [row.Appairage, row['Nom et prénom']])).toEqual([
+      ['A1', 'Léa Martin'], ['A1', 'Nora Keller'], ['A1', 'Zoé Weber'],
+    ])
+    expect(rows[0]).toMatchObject({
+      'Souhaite voyager': 'Non', 'Peut accueillir': 'Oui', 'Places d’accueil': 2,
+      'Autre sexe accepté': 'Non', 'Groupe imposé': 'A', 'Décision dans le scénario': 'Maintenu',
+      'Autres infos utiles': 'Chien à la maison', 'Note d’appairage': 'Arrivée à confirmer',
+      'Téléphone élève': '079 111 11 11', 'Téléphone parents': '+41 79 222 22 22',
+      Adresse: 'Rue du Lac 1', Domicile: 'Bercher', Validé: 'Oui',
+    })
+    expect(rows[1]).toMatchObject({
+      'Souhaite voyager': 'Oui', 'Peut accueillir': 'Non', 'Places d’accueil': 0,
+      'Personne demandée': 'Léa Martin', 'Classe d’accueil': 'B2',
+    })
+    expect(sheet['!autofilter'].ref).toBe('A3:W6')
+    expect(read.Sheets['Groupe B'].A3.v).toBe('Appairage')
+    expect(read.Sheets['À décider'].B4.v).toBe('Fiche élève introuvable')
+    const sheetXml = new TextDecoder().decode(read.files['xl/worksheets/sheet1.xml'].content)
+    expect(sheetXml).toMatch(/<pane\b[^>]*xSplit="2"[^>]*>/)
+    expect(sheetXml).toMatch(/<pane\b[^>]*ySplit="3"[^>]*>/)
+    expect({ workspace, scenario }).toEqual(before)
   })
 
   it('construit un export des mouvements avec les noms des élèves', () => {

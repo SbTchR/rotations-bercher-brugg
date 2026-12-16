@@ -1,5 +1,7 @@
 import {
-  ArrowLeftRight,
+  Layers,
+  Cloud,
+  HardDrive,
   ClipboardList,
   Download,
   LogOut,
@@ -8,7 +10,6 @@ import {
   Settings,
   Undo2,
   UsersRound,
-  Wifi,
   WifiOff,
   X,
 } from 'lucide-react'
@@ -19,8 +20,8 @@ import { previewMode } from '../lib/storage'
 
 const navItems = [
   { id: 'students', label: 'Inscriptions', icon: ClipboardList },
-  { id: 'matching', label: 'Appairages', icon: ArrowLeftRight },
-  { id: 'scenarios', label: 'Scénarios', icon: UsersRound },
+  { id: 'matching', label: 'Appairages', icon: UsersRound },
+  { id: 'scenarios', label: 'Scénarios', icon: Layers },
   { id: 'exports', label: 'Exports', icon: Download },
   { id: 'settings', label: 'Paramètres', icon: Settings },
 ]
@@ -42,7 +43,7 @@ const SyncIndicator = () => {
       : syncState === 'conflict' ? 'Conflit de version'
         : syncState === 'error' ? 'Erreur de sauvegarde'
           : cloudEnabled ? 'À jour' : 'Enregistré sur cet appareil'
-  const Icon = error ? WifiOff : Wifi
+  const Icon = error ? WifiOff : cloudEnabled ? Cloud : HardDrive
   return <span className={`sync-indicator ${error ? 'is-error' : ''}`} title={syncMessage || text} role="status"><Icon size={16} aria-hidden="true" /> {text}</span>
 }
 
@@ -84,7 +85,7 @@ export default function AppShell({ current, onNavigate, children }) {
       </aside>
 
       <main className="main-content">
-        {previewMode && <p className="preview-banner"><strong>Version de test</strong> Les données de démonstration restent dans ce navigateur.</p>}
+        {previewMode && <p className="preview-banner"><strong>Version de test</strong> Données limitées à ce navigateur.</p>}
         {children}
       </main>
       {mobileOpen && <button className="menu-backdrop" onClick={() => setMobileOpen(false)} aria-label="Fermer le menu" />}

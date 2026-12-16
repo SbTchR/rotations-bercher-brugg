@@ -57,8 +57,8 @@
   gap: 6px;
   align-items: center;
   padding: 7px 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
+  border: 0;
+  border-bottom: 3px solid transparent;
   background: #fff;
   font-size: .8rem;
 }
@@ -66,7 +66,7 @@
 .review-tabs button[aria-pressed="true"] {
   border-color: var(--action);
   color: var(--teal-dark);
-  background: var(--teal-soft);
+  font-weight: 700;
 }
 
 .review-tabs svg,
@@ -116,14 +116,13 @@
 
 .review-option,
 .review-decisions {
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .review-option > summary,
 .review-decisions > summary {
   cursor: pointer;
-  padding: 9px 10px;
+  padding: 11px 0;
 }
 
 .review-option > summary {
@@ -164,7 +163,7 @@
   display: grid;
   justify-items: start;
   gap: 9px;
-  padding: 0 10px 11px;
+  padding: 0 0 11px;
 }
 
 .review-option-body p,
@@ -232,7 +231,7 @@
   display: flex;
   align-items: flex-start;
   gap: 7px;
-  font-size: .79rem;
+  font-size: .86rem;
   line-height: 1.35;
 }
 
@@ -257,7 +256,7 @@
   background: var(--info-bg);
   color: var(--info-text);
   border-radius: 6px;
-  font-size: .79rem;
+  font-size: .86rem;
 }
 
 .review-simple-list li {

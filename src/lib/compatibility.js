@@ -390,11 +390,15 @@ export function evaluatePairing(memberIds, students, rotation = '', scenario) {
   return createPairingEvaluator(students, scenario)(memberIds, rotation)
 }
 
+export const canConfirmPairing = (result, rotation) => ['A', 'B'].includes(rotation)
+  && result.conditions.indispensable.every(({ state }) => state === 'pass')
+  && Object.values(result.hosting).every(({ sufficient }) => sufficient)
+
 export function scenarioStats(scenario, students, evaluate = createPairingEvaluator(students, scenario)) {
   const studentsById = new Map(students.map((student) => [student.id, student]))
   const assigned = new Set(scenario.pairings.flatMap((pairing) => pairing.memberIds).filter((id) => studentsById.has(id) && isMaintainedInScenario(studentsById.get(id), scenario)))
   const eligible = students.filter((student) => isMaintainedInScenario(student, scenario))
-  const alertCount = scenario.pairings.filter((pairing) => evaluate(pairing.memberIds, pairing.rotation).conditions.indispensable.some((condition) => condition.state !== 'pass')).length
+  const alertCount = scenario.pairings.filter((pairing) => !canConfirmPairing(evaluate(pairing.memberIds, pairing.rotation), pairing.rotation)).length
   const groupA = scenario.pairings.filter((pairing) => pairing.rotation === 'A').length
   const groupB = scenario.pairings.filter((pairing) => pairing.rotation === 'B').length
   const undecided = scenario.pairings.filter((pairing) => !pairing.rotation).length

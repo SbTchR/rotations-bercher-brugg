@@ -3,9 +3,9 @@ import { useEffect, useState } from 'react'
 import { cannotHost, fullName, getCorrespondentStatus, hostCapacity, isStudentEnrollmentComplete } from '../lib/compatibility'
 
 const participationOptions = [
-  ['exchange_and_host', 'Participe et peut accueillir'],
-  ['travel_no_host', 'Aimerait participer mais ne peut pas accueillir'],
-  ['host_only', 'Ne veut pas aller mais peut accueillir'],
+  ['exchange_and_host', 'Voyage et accueille'],
+  ['travel_no_host', 'Voyage sans accueillir'],
+  ['host_only', 'Accueille sans voyager'],
 ]
 
 const conditionOptions = [
@@ -93,7 +93,6 @@ export default function StudentDrawer({ student, students, onClose, onSave }) {
               />
             </label>
             <p id="hosting-capacity-help" className="field-help">Indiquez combien d’élèves la famille peut héberger en même temps.</p>
-            <p className="field-help">Les élèves qui ne voyagent pas peuvent tout de même être enregistrés comme accueillants.</p>
           </section>
 
           <section>

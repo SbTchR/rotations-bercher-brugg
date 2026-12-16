@@ -36,7 +36,7 @@ function ReviewOption({ option, preferred, names, studentId, onChoose }) {
   return (
     <details className="review-option" open={preferred}>
       <summary>
-        <span className="review-option-title"><strong>{names(pairing.memberIds)}</strong><small>{optionLabel[kind]}{pairing.rotation && ` · Bloc ${pairing.rotation}`}</small></span>
+        <span className="review-option-title"><strong>{names(pairing.memberIds)}</strong><small>{optionLabel[kind]}{pairing.rotation && ` · Groupe ${pairing.rotation}`}</small></span>
         {selectable ? <ArrowRight size={17} aria-hidden="true" /> : <AlertTriangle size={17} className="review-blocked-icon" aria-hidden="true" />}
       </summary>
       <div className="review-option-body">
@@ -72,8 +72,8 @@ export default function MatchingReviewModal({ students, scenario, onClose, onApp
   const [selectedId, setSelectedId] = useState(null)
   const [error, setError] = useState('')
   const byId = useMemo(() => new Map(students.map((student) => [student.id, student])), [students])
-  const name = (id) => fullName(byId.get(id))
-  const names = (ids) => ids.map(name).join(' · ')
+  const name = (id) => [fullName(byId.get(id)), byId.get(id)?.className].filter(Boolean).join(' · ')
+  const names = (ids) => ids.map(name).join('  /  ')
 
   const plan = useMemo(() => computeProvisionalPlan(students, scenario, {
     fixedPairings: decisions.flatMap((choice) => choice.pairing ? [choice.pairing] : []),
@@ -124,7 +124,7 @@ export default function MatchingReviewModal({ students, scenario, onClose, onApp
         {currentTab === 'ready' && (ready.length ? (
           <ul className="review-simple-list">
             {ready.map((pairing) => (
-              <li key={pairingKey(pairing)}><Check aria-hidden="true" /><span><strong>{names(pairing.memberIds)}</strong><small>Bloc {pairing.rotation}{plan.fixedPairings.includes(pairing) ? ' · Choix retenu' : ' · Proposition sans conflit'}</small></span></li>
+              <li key={pairingKey(pairing)}><Check aria-hidden="true" /><span><strong>{names(pairing.memberIds)}</strong><small>Groupe {pairing.rotation}{plan.fixedPairings.includes(pairing) ? ' · Choix retenu' : ' · Proposition sans conflit'}</small></span></li>
             ))}
           </ul>
         ) : <p className="review-empty">Aucun groupe prêt à valider.</p>)}

@@ -1,9 +1,7 @@
-import { createPairingEvaluator } from './compatibility.js'
+import { canConfirmPairing, createPairingEvaluator } from './compatibility.js'
 import { isMaintainedInScenario } from './scenarioParticipation.js'
 
-export const canConfirmPairing = (result, rotation) => ['A', 'B'].includes(rotation)
-  && result.conditions.indispensable.every(({ state }) => state === 'pass')
-  && Object.values(result.hosting).every(({ sufficient }) => sufficient)
+export { canConfirmPairing }
 
 export function canAppendPairings(scenario, pairings, students, confirm = false) {
   if (!scenario || !pairings.length) return false
